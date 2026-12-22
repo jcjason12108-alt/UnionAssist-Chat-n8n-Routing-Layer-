@@ -2,7 +2,7 @@
 /*
 Plugin Name: n8n ChatAgent for Unions
 Description: Branded AI chat widget for labor unions featuring webhook integrations and multi-agent support.
-Version: 1.0.20
+Version: 1.0.21
 Author: Jason Cox
 Plugin URI: https://github.com/jcjason12108-alt/UnionAssist-Chat-n8n-Routing-Layer-
 Text Domain: n8n-chatagent-for-unions
@@ -44,7 +44,7 @@ if (file_exists(__DIR__ . '/plugin-update-checker/plugin-update-checker.php')) {
     }
 }
 
-define('N8N_UNION_AI_LIVE_CHAT_VERSION', '1.0.20');
+define('N8N_UNION_AI_LIVE_CHAT_VERSION', '1.0.21');
 define('N8N_UNION_AI_LIVE_CHAT_DIR', plugin_dir_path(__FILE__));
 require_once __DIR__ . '/includes/chat-proxy-payload.php';
 require_once __DIR__ . '/includes/chat-session-verification.php';
@@ -770,6 +770,7 @@ function n8n_union_chat_init_frontend() {
 
         $config = [
             'ajax_url' => admin_url('admin-ajax.php'),
+            'news_api_url' => rest_url('wp/v2/posts'),
             'nonce' => esc_attr(wp_create_nonce('n8n_union_chat_frontend')),
             'visitor_id' => $visitor_id,
             'visitor_token' => n8n_union_chat_create_visitor_token($visitor_id),
