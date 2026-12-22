@@ -1108,6 +1108,18 @@
       });
   }
 
+  function sendChatPayloadWithLiveNews(payload, message) {
+    const chatRequest = sendChatPayload(payload);
+    if (!message || !isLatestWebsiteNewsQuestion(message)) return chatRequest;
+
+    return Promise.allSettled([chatRequest, fetchLatestWebsiteNews()])
+      .then(([chatResult, newsResult]) => {
+        if (newsResult.status === 'fulfilled') return newsResult.value;
+        if (chatResult.status === 'fulfilled') return chatResult.value;
+        throw chatResult.reason;
+      });
+  }
+
   // Initialize disclaimer text
   function initializeDisclaimerText() {
     if (!disclaimerTextContainer) {
@@ -1335,11 +1347,7 @@
     // Show typing indicator and send to AI
     const typingId = showTypingIndicator();
     
-    sendChatPayload(createChatPayload(actionText))
-    .catch(error => {
-      if (isLatestWebsiteNewsQuestion(actionText)) return fetchLatestWebsiteNews();
-      throw error;
-    })
+    sendChatPayloadWithLiveNews(createChatPayload(actionText), actionText)
     .then(data => {
       const indicator = document.getElementById(typingId);
       if (indicator) {
@@ -2017,15 +2025,9 @@
 
     const payloadMessage = userMsg || (hasQueuedAttachments ? '[Attachment]' : '');
 
-    sendChatPayload(createChatPayload(payloadMessage, {
+    sendChatPayloadWithLiveNews(createChatPayload(payloadMessage, {
       attachmentsOverride: attachmentsPayload || undefined
-    }))
-    .catch(error => {
-      if (userMsg && !hasQueuedAttachments && isLatestWebsiteNewsQuestion(userMsg)) {
-        return fetchLatestWebsiteNews();
-      }
-      throw error;
-    })
+    }), hasQueuedAttachments ? '' : userMsg)
     .then(data => {
       const indicator = document.getElementById(typingId);
       if (indicator) {
