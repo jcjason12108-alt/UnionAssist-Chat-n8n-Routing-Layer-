@@ -4,7 +4,7 @@ Tags: chat, ai, live-chat, customer-support, webhook
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.20
+Stable tag: 1.0.21
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,10 @@ The plugin passes WordPress user context (role, name, email, token) to your webh
 For continuity the widget stores the transcript in the browser’s localStorage until the user logs out or clicks “Start New Chat”. Remind members not to leave sensitive chats open on shared devices, and note this behavior in your privacy policy if needed.
 
 == Changelog ==
+
+= 1.0.21 =
+* Use the public WordPress posts feed when a latest-news chat request fails in the website widget.
+* Show a retry message instead of raw browser errors and restore a failed typed message to the input.
 
 = 1.0.20 =
 * Replace browser-supplied chat identity with the current WordPress user and require a visitor session token for proxied messages.

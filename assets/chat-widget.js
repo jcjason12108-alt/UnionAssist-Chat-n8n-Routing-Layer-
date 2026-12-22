@@ -993,7 +993,7 @@
         textDiv.innerHTML = '';
         indicator.parentNode.replaceChild(textDiv, indicator);
         const tempDiv = document.createElement('div');
-        tempDiv.textContent = err && err.message ? err.message : "Sorry, an error occurred while processing your message.";
+        tempDiv.textContent = "I couldn't load the reply. Please try again.";
         typeWriterEffect(textDiv, tempDiv, 30).then(() => {
           addHistoryEntry({
             type: 'message',
@@ -1065,6 +1065,46 @@
           throw new Error(message);
         }
         return result.data;
+      });
+  }
+
+  function isLatestWebsiteNewsQuestion(message) {
+    return /\b(latest|lartest|recent|newest|current)\b/i.test(message)
+      && /\b(news|posts|articles|announcements|updates)\b/i.test(message);
+  }
+
+  function fetchLatestWebsiteNews() {
+    const endpoint = N8nUnionChat.news_api_url;
+    if (typeof endpoint !== 'string' || !endpoint.startsWith(window.location.origin + '/')) {
+      return Promise.reject(new Error('Website news is unavailable.'));
+    }
+
+    return fetch(endpoint + '?per_page=5&orderby=date&order=desc&_fields=date,link,title', {
+      credentials: 'same-origin'
+    })
+      .then(response => {
+        if (!response.ok) throw new Error('Website news is unavailable.');
+        return response.json();
+      })
+      .then(posts => {
+        if (!Array.isArray(posts) || posts.length === 0) {
+          throw new Error('Website news is unavailable.');
+        }
+        const entries = posts.slice(0, 5).map(post => {
+          const renderedTitle = post.title && typeof post.title.rendered === 'string'
+            ? post.title.rendered : '';
+          const title = new DOMParser().parseFromString(renderedTitle, 'text/html').body.textContent.trim();
+          const date = typeof post.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(post.date)
+            ? new Date(post.date.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', {
+                timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric'
+              })
+            : '';
+          const link = typeof post.link === 'string' && post.link.startsWith(window.location.origin + '/')
+            ? post.link : '';
+          return title && link ? `${title} — ${date}: ${link}` : '';
+        }).filter(Boolean);
+        if (!entries.length) throw new Error('Website news is unavailable.');
+        return { reply: 'The latest IAM Local 706 website posts are:\n\n' + entries.join('\n') };
       });
   }
 
@@ -1296,6 +1336,10 @@
     const typingId = showTypingIndicator();
     
     sendChatPayload(createChatPayload(actionText))
+    .catch(error => {
+      if (isLatestWebsiteNewsQuestion(actionText)) return fetchLatestWebsiteNews();
+      throw error;
+    })
     .then(data => {
       const indicator = document.getElementById(typingId);
       if (indicator) {
@@ -1874,7 +1918,7 @@
         
         // Start typewriter effect for error message
         const tempDiv = document.createElement('div');
-        tempDiv.textContent = err && err.message ? err.message : "Sorry, I couldn't connect to the chat service.";
+        tempDiv.textContent = "I couldn't connect to the chat service. Please try again.";
         typeWriterEffect(textDiv, tempDiv, 30).then(() => {
           addHistoryEntry({
             type: 'message',
@@ -1976,6 +2020,12 @@
     sendChatPayload(createChatPayload(payloadMessage, {
       attachmentsOverride: attachmentsPayload || undefined
     }))
+    .catch(error => {
+      if (userMsg && !hasQueuedAttachments && isLatestWebsiteNewsQuestion(userMsg)) {
+        return fetchLatestWebsiteNews();
+      }
+      throw error;
+    })
     .then(data => {
       const indicator = document.getElementById(typingId);
       if (indicator) {
@@ -2048,7 +2098,8 @@
         
         // Start typewriter effect for error message
         const tempDiv = document.createElement('div');
-        tempDiv.textContent = err && err.message ? err.message : "Sorry, an error occurred while processing your message.";
+        tempDiv.textContent = 'I couldn\'t load the reply. Please try sending your message again.';
+        if (userMsg && !hasQueuedAttachments) input.value = userMsg;
         typeWriterEffect(textDiv, tempDiv, 30).then(() => {
           addHistoryEntry({
             type: 'message',
