@@ -4,7 +4,7 @@ Tags: chat, ai, live-chat, customer-support, webhook
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.23
+Stable tag: 1.0.24
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ AI-powered chat widget purpose-built for labor organizations that run n8n. Messa
 
 == Description ==
 
-n8n ChatAgent for Unions drops a single floating chat window onto any WordPress site and immediately hands conversations off to an n8n webhook. There is no bundled AI brain, no SaaS dependency, and no example workflow hiding in the plugin—every message is proxied to the endpoint you configure, and whatever JSON that endpoint returns is what the visitor sees.
+n8n ChatAgent for Unions drops a single floating chat window onto any WordPress site and immediately hands conversations off to an n8n webhook. There is no bundled AI brain or SaaS dependency. WordPress proxies messages by default. An optional browser-to-n8n route supports logged-in members when the web host closes long WordPress requests.
 
 The defaults (copy, gradients, disclaimers, icon handling) are tuned for labor and organizing teams but can be customized entirely from wp-admin. Because the plugin is just a UI shell, you keep control of storage, routing, compliance, and safety enforcement inside your n8n flows.
 
@@ -20,7 +20,7 @@ Important compatibility note: this plugin is **only tested with n8n webhooks**. 
 
 == Features ==
 
-* **Webhook-first chat:** Every message is proxied to the webhook you choose (HTTPS enforced). Whatever JSON your n8n workflow returns is rendered back in the widget—no bundled AI service or SaaS dependency.
+* **Webhook-first chat:** Messages go to your HTTPS n8n webhook through WordPress by default. Direct delivery for logged-in members accepts text or structured replies when enabled.
 * **Union-aware metadata:** Logged-in members automatically contribute ID, display name, email, role(s), username, IAM local identifier, and an HMAC-signed session token. Guest visitors still send anonymous session IDs plus device/locale info so you can branch flows.
 * **Starter-question routing:** Add as many starter questions as you need (website help, contract questions, carrier policies, grievances, etc.). They appear as an assistant reply inside the chat, and clicks are forwarded to n8n as a `selectRoute` action with `route`, `routeLabel`, and `metadata.selectedRoute`.
 * **Attachment uploads (mode-controlled):** PDF/JPG/PNG uploads are always available but you decide how the button behaves (Never / Always / Agent-controlled). Drop the phrase `[ATTACHMENT_READY]` (or any custom keyword you configure) into your workflow reply to surface the uploader exactly when the agent asks for files.
@@ -37,7 +37,8 @@ Important compatibility note: this plugin is **only tested with n8n webhooks**. 
 
 Use **wp-admin → n8n ChatAgent for Unions** to configure everything. Each field maps directly to the frontend:
 
-* **Webhook Endpoint / Timeout** – Paste your n8n webhook URL (must be HTTPS). The timeout controls how long WordPress waits before showing “service unavailable.” Keep it at 120s unless your workflow routinely takes longer.
+* **Webhook Endpoint / Timeout** – Paste your HTTPS n8n webhook URL. The timeout controls how long WordPress waits in proxy mode; your host may impose a shorter connection limit.
+* **Direct delivery** – For logged-in members, the browser can call n8n without waiting on WordPress. Allow the site's origin in the n8n trigger and verify the signed WordPress chat token before running chat tools. The webhook URL becomes visible in the browser; do not embed credentials in it. Guests continue through WordPress.
 * **AI Assistant Name / Default Agent Identifier** – The name shows in the transcript UI. The agent identifier is passed as `agentId` inside every payload so n8n can route requests even when no human agent is attached (slugged version of the assistant name works well).
 * **Starter Questions** – Enable starter questions inside the chat, rename the prompt, and add one starter per line as `Question text|route_key`. Use the route key in n8n Switch/IF nodes to send website questions, contract questions, policy questions, or any other simple category to the right workflow path.
 * **Visibility** – Pick “Show to everyone” (default) or “Only show when logged in.” When you restrict it, the widget assets aren’t enqueued for logged-out visitors at all, keeping the chat private to members.
@@ -107,6 +108,10 @@ The plugin passes WordPress user context (role, name, email, token) to your webh
 For continuity the widget stores the transcript in the browser’s localStorage until the user logs out or clicks “Start New Chat”. Remind members not to leave sensitive chats open on shared devices, and note this behavior in your privacy policy if needed.
 
 == Changelog ==
+
+= 1.0.24 =
+* Added optional direct browser-to-n8n delivery for logged-in members to avoid short hosting connection limits.
+* Added direct text and structured reply handling while keeping WordPress proxy mode available.
 
 = 1.0.23 =
 * Recover completed replies after a failed website response without sending the question to n8n twice.

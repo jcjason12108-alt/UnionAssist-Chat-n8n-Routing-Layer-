@@ -2,7 +2,7 @@
 /*
 Plugin Name: n8n ChatAgent for Unions
 Description: Branded AI chat widget for labor unions featuring webhook integrations and multi-agent support.
-Version: 1.0.23
+Version: 1.0.24
 Author: Jason Cox
 Plugin URI: https://github.com/jcjason12108-alt/UnionAssist-Chat-n8n-Routing-Layer-
 Text Domain: n8n-chatagent-for-unions
@@ -44,7 +44,7 @@ if (file_exists(__DIR__ . '/plugin-update-checker/plugin-update-checker.php')) {
     }
 }
 
-define('N8N_UNION_AI_LIVE_CHAT_VERSION', '1.0.23');
+define('N8N_UNION_AI_LIVE_CHAT_VERSION', '1.0.24');
 define('N8N_UNION_AI_LIVE_CHAT_DIR', plugin_dir_path(__FILE__));
 require_once __DIR__ . '/includes/chat-proxy-payload.php';
 require_once __DIR__ . '/includes/chat-session-verification.php';
@@ -699,6 +699,17 @@ function n8n_union_chat_init_frontend() {
         }
         
         $webhook_url = get_option('n8n_union_chat_webhook', '');
+        $direct_webhook_url = '';
+        if (get_option('n8n_union_chat_direct_delivery', 0) && is_user_logged_in()) {
+            $candidate_url = esc_url_raw($webhook_url);
+            $candidate_parts = wp_parse_url($candidate_url);
+            if ($candidate_parts && ($candidate_parts['scheme'] ?? '') === 'https'
+                && !empty($candidate_parts['host'])
+                && empty($candidate_parts['user']) && empty($candidate_parts['pass'])
+                && empty($candidate_parts['query']) && empty($candidate_parts['fragment'])) {
+                $direct_webhook_url = $candidate_url;
+            }
+        }
 
         $max_attachments = (int) apply_filters('n8n_union_chat_max_attachments', get_option('n8n_union_chat_max_attachments', 3));
         $max_attachments = $max_attachments >= 0 ? $max_attachments : 3;
@@ -780,6 +791,7 @@ function n8n_union_chat_init_frontend() {
             'disclaimer_text' => $disclaimer_html,
             'show_disclaimer' => (bool) get_option('n8n_union_chat_show_disclaimer', 1),
             'webhookConfigured' => !empty($webhook_url),
+            'direct_webhook_url' => $direct_webhook_url,
             'quick_actions' => get_option('n8n_union_chat_quick_actions', ''),
             'greeting_message' => get_option('n8n_union_chat_greeting_message', 'Hi, how can we help?'),
             'show_greeting' => (bool) get_option('n8n_union_chat_show_greeting', 1),
@@ -941,6 +953,7 @@ function n8n_union_chat_settings_page() {
             $timeout = max(20, min(600, absint($_POST['n8n_union_chat_webhook_timeout'])));
             update_option('n8n_union_chat_webhook_timeout', $timeout);
         }
+        update_option('n8n_union_chat_direct_delivery', isset($_POST['n8n_union_chat_direct_delivery']) ? 1 : 0);
         if (isset($_POST['n8n_union_chat_disclaimer_text'])) {
             $disclaimer_raw = wp_kses_decode_entities(wp_unslash($_POST['n8n_union_chat_disclaimer_text']));
             $existing_disclaimer_link_text = get_option('n8n_union_chat_disclaimer_link_text', '');
@@ -1073,6 +1086,7 @@ function n8n_union_chat_settings_page() {
 
     $webhook = esc_attr(get_option('n8n_union_chat_webhook', ''));
     $webhook_timeout = absint(get_option('n8n_union_chat_webhook_timeout', 120));
+    $direct_delivery = (bool) get_option('n8n_union_chat_direct_delivery', 0);
     $token_ttl = absint(get_option('n8n_chatbot_token_ttl', 600));
     if ($token_ttl < 60) {
         $token_ttl = 600;
@@ -1170,7 +1184,14 @@ function n8n_union_chat_settings_page() {
                 <div class="n8n_union-field">
                     <label for="n8n_union_chat_webhook_timeout">Webhook Timeout (seconds)</label>
                     <input type="number" id="n8n_union_chat_webhook_timeout" name="n8n_union_chat_webhook_timeout" min="20" max="600" value="<?php echo esc_attr($webhook_timeout); ?>" class="small-text">
-                    <p class="description">How long WordPress waits for the automation to respond before showing an error. Default: 120 seconds.</p>
+                    <p class="description">How long WordPress waits when using its webhook proxy. Your web host may impose a shorter connection timeout.</p>
+                </div>
+                <div class="n8n_union-field n8n_union-field-checkbox">
+                    <label for="n8n_union_chat_direct_delivery">
+                        <input type="checkbox" id="n8n_union_chat_direct_delivery" name="n8n_union_chat_direct_delivery" value="1" <?php checked($direct_delivery, true); ?>>
+                        Send logged-in members' messages directly to n8n
+                    </label>
+                    <p class="description">Use when the web host closes long WordPress requests. This exposes the webhook URL in the page. Restrict the n8n trigger to this site's origin and verify WordPress chat tokens before running chat tools. Guests continue through WordPress.</p>
                 </div>
                 <div class="n8n_union-field">
                     <label for="n8n_union_chat_default_agent_id">Default Agent Identifier</label>

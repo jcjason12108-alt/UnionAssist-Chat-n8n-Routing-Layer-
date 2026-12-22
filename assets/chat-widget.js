@@ -1098,7 +1098,53 @@
     throw originalError;
   }
 
+  async function sendChatPayloadDirect(payload) {
+    const response = await fetch(N8nUnionChat.direct_webhook_url, {
+      method: 'POST',
+      mode: 'cors',
+      credentials: 'omit',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json, text/plain'
+      },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) {
+      throw new Error('The chat service returned HTTP ' + response.status + '.');
+    }
+    const body = (await response.text()).trim();
+    if (!body) throw new Error('The chat service returned an empty response.');
+
+    let decoded;
+    try {
+      decoded = JSON.parse(body);
+    } catch (error) {
+      return { reply: body };
+    }
+    if (typeof decoded === 'string') return { reply: decoded };
+    if (Array.isArray(decoded)) decoded = decoded[0];
+    if (!decoded || typeof decoded !== 'object') {
+      throw new Error('The chat service returned an unreadable response.');
+    }
+    if (!decoded.reply) {
+      decoded.reply = decoded.output || decoded.content || decoded.text || '';
+    }
+    if (typeof decoded.reply !== 'string' || !decoded.reply.trim()) {
+      throw new Error('The chat service returned no usable reply.');
+    }
+    return decoded;
+  }
+
   async function sendChatPayload(payload) {
+    if (typeof N8nUnionChat.direct_webhook_url === 'string'
+        && N8nUnionChat.direct_webhook_url.startsWith('https://')) {
+      pendingChatRequests++;
+      try {
+        return await sendChatPayloadDirect(payload);
+      } finally {
+        pendingChatRequests--;
+      }
+    }
     const requestId = createChatRequestId();
     const formData = new FormData();
     formData.append('action', 'n8n_union_proxy_message');

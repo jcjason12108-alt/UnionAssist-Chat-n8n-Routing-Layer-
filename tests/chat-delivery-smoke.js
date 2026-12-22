@@ -17,10 +17,10 @@ function response(status, data) {
   return { status, ok: status >= 200 && status < 300, json: async () => data };
 }
 
-function setup(fetch) {
+function setup(fetch, directUrl = '') {
   const context = {
     window: { crypto: { randomUUID: () => '123e4567-e89b-12d3-a456-426614174000' } },
-    N8nUnionChat: { ajax_url: '/wp-admin/admin-ajax.php', nonce: 'test-nonce' },
+    N8nUnionChat: { ajax_url: '/wp-admin/admin-ajax.php', nonce: 'test-nonce', direct_webhook_url: directUrl },
     visitorId: 'visitor_test',
     visitorToken: 'test-token',
     FormData: TestFormData,
@@ -55,7 +55,26 @@ async function main() {
   await assert.rejects(rejected.sendChatPayload({ chatInput: 'Hello' }), /Invalid visitor session/);
   assert.equal(authCalls, 1, 'authorization failures are not retried');
 
-  console.log('PASS: chat response recovery and safe failure handling');
+  const directCalls = [];
+  const direct = setup(async (url, options) => {
+    directCalls.push({ url, options });
+    return { ok: true, text: async () => 'A reply that takes longer than the web host limit' };
+  }, 'https://n8n.example.org/webhook/chat');
+  const directAnswer = await direct.sendChatPayload({ chatInput: 'Rule 7?' });
+  assert.equal(directAnswer.reply, 'A reply that takes longer than the web host limit');
+  assert.equal(directCalls.length, 1, 'direct mode sends only one request');
+  assert.equal(directCalls[0].url, 'https://n8n.example.org/webhook/chat');
+  assert.equal(directCalls[0].options.credentials, 'omit');
+  assert.equal(JSON.parse(directCalls[0].options.body).chatInput, 'Rule 7?');
+  assert.equal(direct.pendingCount(), 0, 'direct mode clears pending state');
+
+  const structured = setup(async () => ({
+    ok: true,
+    text: async () => JSON.stringify({ output: 'Structured n8n reply' })
+  }), 'https://n8n.example.org/webhook/chat');
+  assert.equal((await structured.sendChatPayload({ chatInput: 'Hi' })).reply, 'Structured n8n reply');
+
+  console.log('PASS: chat response recovery, direct delivery, and safe failure handling');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

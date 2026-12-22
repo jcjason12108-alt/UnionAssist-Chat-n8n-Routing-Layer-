@@ -14,7 +14,7 @@
 | **Requires WordPress** | 5.0+ |
 | **Tested up to** | 7.1 |
 | **Requires PHP** | 7.4 |
-| **Stable Tag** | 1.0.23 |
+| **Stable Tag** | 1.0.24 |
 | **License** | GPLv2 or later |
 | **License URI** | https://www.gnu.org/licenses/gpl-2.0.html |
 
@@ -29,7 +29,7 @@
 - ✅ No hidden workflows  
 - ✅ No third-party tracking  
 
-Every message is proxied **directly to the n8n webhook you configure**, and **whatever JSON your workflow returns is exactly what the visitor sees**.
+Messages reach the n8n webhook you configure. WordPress proxies them by default; an optional direct browser route supports chat workflows that outlast a web host's connection limit.
 
 You own:
 - Storage
@@ -177,9 +177,10 @@ Access via **wp-admin → n8n ChatAgent for Unions**
 
 ## 🔍 Security & Privacy Notes
 
-- Messages relay through a WordPress AJAX proxy to your webhook. The proxy replaces browser identity fields with the current WordPress account.
+- Messages relay through a WordPress AJAX proxy by default. The proxy replaces browser identity fields with the current WordPress account.
+- Direct delivery for logged-in members avoids a web host's short WordPress connection timeout. The n8n trigger must allow the website origin and verify the signed WordPress chat token before running chat tools.
 - Optional IP lookup uses `http://ip-api.com`
-- No webhook credentials are sent to the browser
+- The webhook URL remains server-side unless direct delivery is enabled. Do not embed credentials or access keys in a direct-delivery URL.
 - Transcript persistence is **browser-local only**
 - Public chat requests require a WordPress nonce and a visitor token; those are not proof of account identity
 - Connect the n8n Chat Trigger to a request that posts each message to `/wp-json/n8n-union-chat/v1/verify-message` before any other node runs. This route validates the short-lived WordPress token and replaces the claimed identity with the current account. A direct n8n webhook call without a valid token then fails before reaching chat tools.
@@ -222,6 +223,10 @@ Advise members accordingly and note this in your privacy policy.
 ---
 
 ## 📝 Changelog
+
+### 1.0.24
+- Add optional direct browser-to-n8n delivery for logged-in members when hosting closes long WordPress requests.
+- Accept text and structured n8n replies on the direct route; retain the existing WordPress proxy for guests and other installations.
 
 ### 1.0.23
 - Recover completed replies after a failed website response without submitting the question to n8n again.
