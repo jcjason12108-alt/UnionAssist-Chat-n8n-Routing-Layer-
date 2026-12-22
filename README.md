@@ -14,7 +14,7 @@
 | **Requires WordPress** | 5.0+ |
 | **Tested up to** | 7.1 |
 | **Requires PHP** | 7.4 |
-| **Stable Tag** | 1.0.22 |
+| **Stable Tag** | 1.0.23 |
 | **License** | GPLv2 or later |
 | **License URI** | https://www.gnu.org/licenses/gpl-2.0.html |
 
@@ -222,6 +222,11 @@ Advise members accordingly and note this in your privacy policy.
 ---
 
 ## 📝 Changelog
+
+### 1.0.23
+- Recover completed replies after a failed website response without submitting the question to n8n again.
+- Reject unreadable webhook responses and replies without usable text instead of displaying raw error bodies.
+- Reduce visitor-status polling and pause it while a chat request is pending.
 
 ### 1.0.22
 - Prefer the live WordPress posts result for latest-news questions, while also sending the question to AskBruno to preserve conversation context.

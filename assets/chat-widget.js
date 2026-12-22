@@ -1046,26 +1046,84 @@
 
   refreshAttachmentButtonVisibility();
 
-  function sendChatPayload(payload) {
-    return fetch(N8nUnionChat.ajax_url, {
-      method: 'POST',
-      body: (() => {
-        const formData = new FormData();
-        formData.append('action', 'n8n_union_proxy_message');
-        formData.append('payload', JSON.stringify(payload));
-        formData.append('visitor_token', visitorToken);
-        formData.append('_ajax_nonce', N8nUnionChat.nonce);
-        return formData;
-      })()
-    })
-      .then(res => res.json())
-      .then(result => {
-        if (!result || !result.success || !result.data) {
-          const message = (result && result.data && result.data.message) ? result.data.message : 'Unable to reach the chat service.';
-          throw new Error(message);
-        }
-        return result.data;
-      });
+  let pendingChatRequests = 0;
+
+  function createChatRequestId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 15);
+  }
+
+  async function readChatResponse(response) {
+    let result;
+    try {
+      result = await response.json();
+    } catch (error) {
+      const failure = new Error('The website returned an unreadable chat response.');
+      failure.recoverable = response.status >= 500 || response.ok;
+      failure.httpStatus = response.status;
+      throw failure;
+    }
+    if (!response.ok || !result || !result.success || !result.data) {
+      const message = result && result.data && result.data.message
+        ? result.data.message : 'Unable to reach the chat service.';
+      const failure = new Error(message);
+      failure.recoverable = response.status >= 500;
+      failure.httpStatus = response.status;
+      throw failure;
+    }
+    return result.data;
+  }
+
+  async function recoverChatReply(requestId, originalError) {
+    // A lookup never sends the question to n8n again.
+    for (const delay of [500, 1500, 3000, 5000]) {
+      await new Promise(resolve => setTimeout(resolve, delay));
+      const formData = new FormData();
+      formData.append('action', 'n8n_union_proxy_message');
+      formData.append('lookup_only', '1');
+      formData.append('request_id', requestId);
+      formData.append('visitor_id', visitorId);
+      formData.append('visitor_token', visitorToken);
+      formData.append('_ajax_nonce', N8nUnionChat.nonce);
+      try {
+        const response = await fetch(N8nUnionChat.ajax_url, { method: 'POST', body: formData });
+        const data = await readChatResponse(response);
+        if (!data.pending) return data;
+      } catch (error) {
+        if (error.recoverable === false) break;
+      }
+    }
+    throw originalError;
+  }
+
+  async function sendChatPayload(payload) {
+    const requestId = createChatRequestId();
+    const formData = new FormData();
+    formData.append('action', 'n8n_union_proxy_message');
+    formData.append('payload', JSON.stringify(payload));
+    formData.append('request_id', requestId);
+    formData.append('visitor_token', visitorToken);
+    formData.append('_ajax_nonce', N8nUnionChat.nonce);
+    pendingChatRequests++;
+    try {
+      const response = await fetch(N8nUnionChat.ajax_url, { method: 'POST', body: formData });
+      return await readChatResponse(response);
+    } catch (error) {
+      if (!error.recoverable && !(error instanceof TypeError)) throw error;
+      try {
+        return await recoverChatReply(requestId, error);
+      } catch (recoveryError) {
+        console.warn('AskBruno website reply could not be recovered', {
+          requestId,
+          status: error.httpStatus || 0
+        });
+        throw recoveryError;
+      }
+    } finally {
+      pendingChatRequests--;
+    }
   }
 
   function isLatestWebsiteNewsQuestion(message) {
@@ -1581,7 +1639,7 @@
     }
 
     if (!statusPollInterval) {
-      statusPollInterval = setInterval(checkChatStatus, 5000);
+      statusPollInterval = setInterval(checkChatStatus, 15000);
     }
   }
 
@@ -2439,6 +2497,7 @@
   }
 
   function checkChatStatus() {
+    if (document.hidden || pendingChatRequests > 0) return;
     fetch(N8nUnionChat.ajax_url, {
       method: 'POST',
       headers: {

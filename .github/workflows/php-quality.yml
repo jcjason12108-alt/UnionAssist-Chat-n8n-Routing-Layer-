@@ -73,6 +73,9 @@ jobs:
           php tests/chat-proxy-payload-smoke.php
           php tests/chat-session-verification-smoke.php
 
+      - name: Test website reply recovery
+        run: node tests/chat-delivery-smoke.js
+
       - name: Install PHP compatibility rules
         shell: bash
         run: |
