@@ -2,7 +2,7 @@
 /*
 Plugin Name: n8n ChatAgent for Unions
 Description: Branded AI chat widget for labor unions featuring webhook integrations and multi-agent support.
-Version: 1.0.22
+Version: 1.0.25
 Author: Jason Cox
 Plugin URI: https://github.com/jcjason12108-alt/UnionAssist-Chat-n8n-Routing-Layer-
 Text Domain: n8n-chatagent-for-unions
@@ -44,7 +44,7 @@ if (file_exists(__DIR__ . '/plugin-update-checker/plugin-update-checker.php')) {
     }
 }
 
-define('N8N_UNION_AI_LIVE_CHAT_VERSION', '1.0.22');
+define('N8N_UNION_AI_LIVE_CHAT_VERSION', '1.0.25');
 define('N8N_UNION_AI_LIVE_CHAT_DIR', plugin_dir_path(__FILE__));
 require_once __DIR__ . '/includes/chat-proxy-payload.php';
 require_once __DIR__ . '/includes/chat-session-verification.php';
@@ -699,6 +699,17 @@ function n8n_union_chat_init_frontend() {
         }
         
         $webhook_url = get_option('n8n_union_chat_webhook', '');
+        $direct_webhook_url = '';
+        if (get_option('n8n_union_chat_direct_delivery', 0) && is_user_logged_in()) {
+            $candidate_url = esc_url_raw($webhook_url);
+            $candidate_parts = wp_parse_url($candidate_url);
+            if ($candidate_parts && ($candidate_parts['scheme'] ?? '') === 'https'
+                && !empty($candidate_parts['host'])
+                && empty($candidate_parts['user']) && empty($candidate_parts['pass'])
+                && empty($candidate_parts['query']) && empty($candidate_parts['fragment'])) {
+                $direct_webhook_url = $candidate_url;
+            }
+        }
 
         $max_attachments = (int) apply_filters('n8n_union_chat_max_attachments', get_option('n8n_union_chat_max_attachments', 3));
         $max_attachments = $max_attachments >= 0 ? $max_attachments : 3;
@@ -780,6 +791,7 @@ function n8n_union_chat_init_frontend() {
             'disclaimer_text' => $disclaimer_html,
             'show_disclaimer' => (bool) get_option('n8n_union_chat_show_disclaimer', 1),
             'webhookConfigured' => !empty($webhook_url),
+            'direct_webhook_url' => $direct_webhook_url,
             'quick_actions' => get_option('n8n_union_chat_quick_actions', ''),
             'greeting_message' => get_option('n8n_union_chat_greeting_message', 'Hi, how can we help?'),
             'show_greeting' => (bool) get_option('n8n_union_chat_show_greeting', 1),
@@ -840,6 +852,7 @@ function n8n_union_chat_init_ajax() {
     add_action('wp_ajax_n8n_union_agent_availability', 'n8n_union_chat_check_agent_availability');
     add_action('wp_ajax_nopriv_n8n_union_proxy_message', 'n8n_union_chat_proxy_message');
     add_action('wp_ajax_n8n_union_proxy_message', 'n8n_union_chat_proxy_message');
+    add_action('wp_ajax_n8n_union_refresh_chat_identity', 'n8n_union_chat_refresh_identity');
     add_action('wp_ajax_nopriv_n8n_union_request_team_chat', 'n8n_union_chat_request_team_chat');
     add_action('wp_ajax_n8n_union_request_team_chat', 'n8n_union_chat_request_team_chat');
     add_action('wp_ajax_n8n_union_pending_requests', 'n8n_union_chat_get_pending_requests');
@@ -941,6 +954,7 @@ function n8n_union_chat_settings_page() {
             $timeout = max(20, min(600, absint($_POST['n8n_union_chat_webhook_timeout'])));
             update_option('n8n_union_chat_webhook_timeout', $timeout);
         }
+        update_option('n8n_union_chat_direct_delivery', isset($_POST['n8n_union_chat_direct_delivery']) ? 1 : 0);
         if (isset($_POST['n8n_union_chat_disclaimer_text'])) {
             $disclaimer_raw = wp_kses_decode_entities(wp_unslash($_POST['n8n_union_chat_disclaimer_text']));
             $existing_disclaimer_link_text = get_option('n8n_union_chat_disclaimer_link_text', '');
@@ -1073,6 +1087,7 @@ function n8n_union_chat_settings_page() {
 
     $webhook = esc_attr(get_option('n8n_union_chat_webhook', ''));
     $webhook_timeout = absint(get_option('n8n_union_chat_webhook_timeout', 120));
+    $direct_delivery = (bool) get_option('n8n_union_chat_direct_delivery', 0);
     $token_ttl = absint(get_option('n8n_chatbot_token_ttl', 600));
     if ($token_ttl < 60) {
         $token_ttl = 600;
@@ -1170,7 +1185,14 @@ function n8n_union_chat_settings_page() {
                 <div class="n8n_union-field">
                     <label for="n8n_union_chat_webhook_timeout">Webhook Timeout (seconds)</label>
                     <input type="number" id="n8n_union_chat_webhook_timeout" name="n8n_union_chat_webhook_timeout" min="20" max="600" value="<?php echo esc_attr($webhook_timeout); ?>" class="small-text">
-                    <p class="description">How long WordPress waits for the automation to respond before showing an error. Default: 120 seconds.</p>
+                    <p class="description">How long WordPress waits when using its webhook proxy. Your web host may impose a shorter connection timeout.</p>
+                </div>
+                <div class="n8n_union-field n8n_union-field-checkbox">
+                    <label for="n8n_union_chat_direct_delivery">
+                        <input type="checkbox" id="n8n_union_chat_direct_delivery" name="n8n_union_chat_direct_delivery" value="1" <?php checked($direct_delivery, true); ?>>
+                        Send logged-in members' messages directly to n8n
+                    </label>
+                    <p class="description">Use when the web host closes long WordPress requests. This exposes the webhook URL in the page. Restrict the n8n trigger to this site's origin and verify WordPress chat tokens before running chat tools. Guests continue through WordPress.</p>
                 </div>
                 <div class="n8n_union-field">
                     <label for="n8n_union_chat_default_agent_id">Default Agent Identifier</label>
@@ -1495,8 +1517,34 @@ function n8n_union_chat_get_visitors() {
     wp_send_json_success($active_visitors);
 }
 
+/** Issue a fresh signed identity for direct chat without waiting for the AI reply. */
+function n8n_union_chat_refresh_identity() {
+    check_ajax_referer('n8n_union_chat_frontend');
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Your website session has ended. Please sign in and reload this page.'], 403);
+    }
+    wp_send_json_success(['union_user' => n8n_union_chat_get_union_user_context()]);
+}
+
 function n8n_union_chat_proxy_message() {
     check_ajax_referer('n8n_union_chat_frontend');
+
+    // A failed browser connection can lose a reply after n8n has completed.
+    // Keep a short-lived copy so the widget can retrieve it without asking n8n twice.
+    $request_id = isset($_POST['request_id']) ? sanitize_text_field(wp_unslash($_POST['request_id'])) : '';
+    if ($request_id !== '' && !preg_match('/^[A-Za-z0-9_-]{16,80}$/', $request_id)) {
+        wp_send_json_error(['message' => 'Invalid chat request ID.'], 400);
+    }
+
+    if (!empty($_POST['lookup_only'])) {
+        $lookup_visitor_id = isset($_POST['visitor_id']) ? sanitize_text_field(wp_unslash($_POST['visitor_id'])) : '';
+        if ($lookup_visitor_id === '' || $request_id === '') {
+            wp_send_json_error(['message' => 'Missing chat request.'], 400);
+        }
+        n8n_union_chat_require_visitor_token($lookup_visitor_id);
+        $cached_reply = get_transient(n8n_union_chat_reply_cache_key($lookup_visitor_id, $request_id));
+        wp_send_json_success(is_array($cached_reply) ? $cached_reply : ['pending' => true]);
+    }
 
     $webhook_url = esc_url_raw(get_option('n8n_union_chat_webhook', ''));
     if (empty($webhook_url) || !wp_http_validate_url($webhook_url)) {
@@ -1525,6 +1573,14 @@ function n8n_union_chat_proxy_message() {
         wp_send_json_error(['message' => 'Missing visitor session.'], 403);
     }
     n8n_union_chat_require_visitor_token($visitor_id);
+
+    $reply_cache_key = $request_id !== '' ? n8n_union_chat_reply_cache_key($visitor_id, $request_id) : '';
+    if ($reply_cache_key !== '') {
+        $cached_reply = get_transient($reply_cache_key);
+        if (is_array($cached_reply)) {
+            wp_send_json_success($cached_reply);
+        }
+    }
 
     $payload = n8n_union_chat_build_trusted_proxy_payload(
         $payload,
@@ -1603,22 +1659,35 @@ function n8n_union_chat_proxy_message() {
     $decoded = json_decode($body, true);
 
     if (!is_array($decoded)) {
-        $decoded = [];
+        wp_send_json_error(['message' => 'The chat service returned an invalid response.'], 502);
     }
 
-    if (!isset($decoded['reply']) && isset($decoded['content']) && is_string($decoded['content'])) {
+    if (empty($decoded['reply']) && isset($decoded['content']) && is_string($decoded['content'])) {
         $decoded['reply'] = $decoded['content'];
     }
 
-    if (!isset($decoded['reply']) && isset($decoded[0]['content']) && is_string($decoded[0]['content'])) {
+    if (empty($decoded['reply']) && isset($decoded[0]['content']) && is_string($decoded[0]['content'])) {
         $decoded['reply'] = $decoded[0]['content'];
     }
 
-    if (!isset($decoded['reply'])) {
-        $decoded['reply'] = $body;
+    $has_reply = isset($decoded['reply']) && is_string($decoded['reply']) && trim($decoded['reply']) !== '';
+    $control_reply = $payload['action'] !== 'sendMessage'
+        || !empty($decoded['humanAgentAssigned'])
+        || !empty($decoded['endOfConversation']);
+    if (!$has_reply && !$control_reply) {
+        wp_send_json_error(['message' => 'The chat service returned no usable reply.'], 502);
+    }
+
+    if ($reply_cache_key !== '') {
+        set_transient($reply_cache_key, $decoded, 10 * MINUTE_IN_SECONDS);
     }
 
     wp_send_json_success($decoded);
+}
+
+function n8n_union_chat_reply_cache_key($visitor_id, $request_id) {
+    $scope = $visitor_id . '|' . get_current_user_id() . '|' . $request_id;
+    return 'n8n_union_reply_' . substr(hash_hmac('sha256', $scope, wp_salt('auth')), 0, 40);
 }
 
 function n8n_union_chat_initiate_chat() {
