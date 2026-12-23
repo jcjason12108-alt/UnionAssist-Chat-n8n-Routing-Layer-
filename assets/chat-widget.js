@@ -1099,6 +1099,34 @@
   }
 
   async function sendChatPayloadDirect(payload) {
+    // Page-localized tokens expire after the configured TTL (10 minutes by default).
+    // Refresh the signed identity before each direct request so a long-open tab works.
+    const identityForm = new FormData();
+    identityForm.append('action', 'n8n_union_refresh_chat_identity');
+    identityForm.append('_ajax_nonce', N8nUnionChat.nonce);
+    const identityResponse = await fetch(N8nUnionChat.ajax_url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: identityForm
+    });
+    let identityResult;
+    try {
+      identityResult = await identityResponse.json();
+    } catch (error) {
+      throw new Error('Unable to verify your website session. Please reload this page.');
+    }
+    const freshUser = identityResult && identityResult.data && identityResult.data.union_user;
+    if (!identityResponse.ok || !identityResult.success || !freshUser
+        || freshUser.authenticated !== true || typeof freshUser.token !== 'string'
+        || !freshUser.token) {
+      throw new Error(identityResult && identityResult.data && identityResult.data.message
+        ? identityResult.data.message
+        : 'Unable to verify your website session. Please reload this page.');
+    }
+    payload.metadata = payload.metadata || {};
+    payload.metadata.unionUser = freshUser;
+    Object.assign(unionUserDefaults, freshUser);
+
     const response = await fetch(N8nUnionChat.direct_webhook_url, {
       method: 'POST',
       mode: 'cors',

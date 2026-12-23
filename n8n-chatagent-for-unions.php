@@ -2,7 +2,7 @@
 /*
 Plugin Name: n8n ChatAgent for Unions
 Description: Branded AI chat widget for labor unions featuring webhook integrations and multi-agent support.
-Version: 1.0.24
+Version: 1.0.25
 Author: Jason Cox
 Plugin URI: https://github.com/jcjason12108-alt/UnionAssist-Chat-n8n-Routing-Layer-
 Text Domain: n8n-chatagent-for-unions
@@ -44,7 +44,7 @@ if (file_exists(__DIR__ . '/plugin-update-checker/plugin-update-checker.php')) {
     }
 }
 
-define('N8N_UNION_AI_LIVE_CHAT_VERSION', '1.0.24');
+define('N8N_UNION_AI_LIVE_CHAT_VERSION', '1.0.25');
 define('N8N_UNION_AI_LIVE_CHAT_DIR', plugin_dir_path(__FILE__));
 require_once __DIR__ . '/includes/chat-proxy-payload.php';
 require_once __DIR__ . '/includes/chat-session-verification.php';
@@ -852,6 +852,7 @@ function n8n_union_chat_init_ajax() {
     add_action('wp_ajax_n8n_union_agent_availability', 'n8n_union_chat_check_agent_availability');
     add_action('wp_ajax_nopriv_n8n_union_proxy_message', 'n8n_union_chat_proxy_message');
     add_action('wp_ajax_n8n_union_proxy_message', 'n8n_union_chat_proxy_message');
+    add_action('wp_ajax_n8n_union_refresh_chat_identity', 'n8n_union_chat_refresh_identity');
     add_action('wp_ajax_nopriv_n8n_union_request_team_chat', 'n8n_union_chat_request_team_chat');
     add_action('wp_ajax_n8n_union_request_team_chat', 'n8n_union_chat_request_team_chat');
     add_action('wp_ajax_n8n_union_pending_requests', 'n8n_union_chat_get_pending_requests');
@@ -1514,6 +1515,15 @@ function n8n_union_chat_get_visitors() {
     }
     
     wp_send_json_success($active_visitors);
+}
+
+/** Issue a fresh signed identity for direct chat without waiting for the AI reply. */
+function n8n_union_chat_refresh_identity() {
+    check_ajax_referer('n8n_union_chat_frontend');
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Your website session has ended. Please sign in and reload this page.'], 403);
+    }
+    wp_send_json_success(['union_user' => n8n_union_chat_get_union_user_context()]);
 }
 
 function n8n_union_chat_proxy_message() {

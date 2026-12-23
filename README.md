@@ -14,7 +14,7 @@
 | **Requires WordPress** | 5.0+ |
 | **Tested up to** | 7.1 |
 | **Requires PHP** | 7.4 |
-| **Stable Tag** | 1.0.24 |
+| **Stable Tag** | 1.0.25 |
 | **License** | GPLv2 or later |
 | **License URI** | https://www.gnu.org/licenses/gpl-2.0.html |
 
@@ -223,6 +223,10 @@ Advise members accordingly and note this in your privacy policy.
 ---
 
 ## 📝 Changelog
+
+### 1.0.25
+
+- Refresh the logged-in member's signed chat identity before each direct request, including after the page has been open past the token lifetime.
 
 ### 1.0.24
 - Add optional direct browser-to-n8n delivery for logged-in members when hosting closes long WordPress requests.
